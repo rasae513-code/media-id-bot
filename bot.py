@@ -1,4 +1,28 @@
-# bot.py
+# ===== প্রথম অংশ: Base64 থেকে credentials.json তৈরি =====
+import base64
+import json
+import os
+
+# Base64 থেকে credentials.json তৈরি করুন (Railway-এর জন্য)
+if os.getenv('CREDENTIALS_BASE64'):
+    print("🔑 Base64 থেকে credentials.json তৈরি হচ্ছে...")
+    creds_base64 = os.getenv('CREDENTIALS_BASE64')
+    creds_json = base64.b64decode(creds_base64).decode()
+    creds = json.loads(creds_json)
+    
+    with open('credentials.json', 'w') as f:
+        json.dump(creds, f)
+    print("✅ credentials.json তৈরি হয়েছে! ফাইল আছে কিনা চেক করুন:")
+    # ফাইল আছে কিনা চেক করুন
+    if os.path.exists('credentials.json'):
+        print("   ✅ credentials.json ফাইলটি তৈরি হয়েছে!")
+    else:
+        print("   ❌ credentials.json তৈরি হয়নি!")
+else:
+    print("⚠️ CREDENTIALS_BASE64 variable পাওয়া যায়নি! লোকাল credentials.json ব্যবহার করা হবে।")
+# ===== প্রথম অংশ শেষ =====
+
+# ===== এরপর আপনার আগের কোড (পুরোপুরি) =====
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, CallbackQueryHandler, ContextTypes
@@ -6,8 +30,6 @@ from functools import wraps
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 from datetime import datetime
-import json
-import os
 
 # লগিং সেটআপ
 logging.basicConfig(
@@ -34,6 +56,12 @@ class GoogleSheetDB:
         
         # JSON ফাইল থেকে ক্রেডেনশিয়াল লোড
         try:
+            # প্রথমে চেক করুন credentials.json ফাইল আছে কিনা
+            if not os.path.exists('credentials.json'):
+                print("❌ credentials.json ফাইল পাওয়া যায়নি!")
+                self.sheet = None
+                return
+                
             creds = ServiceAccountCredentials.from_json_keyfile_name('credentials.json', scope)
             self.client = gspread.authorize(creds)
             
@@ -56,21 +84,32 @@ class GoogleSheetDB:
             headers = self.sheet.row_values(1)
             if not headers:
                 self.sheet.append_row(['Timestamp', 'User ID', 'Username', 'File Name', 'File ID', 'File Type'])
-        except:
-            self.sheet.append_row(['Timestamp', 'User ID', 'Username', 'File Name', 'File ID', 'File Type'])
+                print("✅ Google Sheets হেডার তৈরি হয়েছে!")
+        except Exception as e:
+            print(f"❌ হেডার তৈরি করতে সমস্যা: {e}")
+            pass
     
     def save_data(self, user_id, username, file_name, file_id, file_type):
         try:
             if self.sheet:
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 self.sheet.append_row([timestamp, str(user_id), username or "N/A", file_name, file_id, file_type])
+                print(f"✅ ডাটা সেভ হয়েছে: {file_name}")
                 return True
+            else:
+                print("❌ Google Sheets সংযোগ নেই!")
+                return False
         except Exception as e:
-            print(f"Google Sheets Error: {e}")
+            print(f"❌ Google Sheets Error: {e}")
             return False
 
 # Google Sheets অবজেক্ট তৈরি
+print("🔄 Google Sheets অবজেক্ট তৈরি হচ্ছে...")
 gs_db = GoogleSheetDB()
+if gs_db.sheet:
+    print("✅ Google Sheets প্রস্তুত!")
+else:
+    print("⚠️ Google Sheets কাজ করছে না!")
 
 # ইউজার সেশন
 user_sessions = {}
@@ -176,7 +215,7 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(f"🖼️ **Photo ID:**\n`{file_id}`", parse_mode='Markdown')
     except Exception as e:
-        logger.error(f"Error: {e}")
+        logger.error(f"Error in handle_photo: {e}")
 
 @require_membership
 async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -189,7 +228,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(f"🎥 **Video ID:**\n`{file_id}`", parse_mode='Markdown')
     except Exception as e:
-        logger.error(f"Error: {e}")
+        logger.error(f"Error in handle_video: {e}")
 
 @require_membership
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -212,7 +251,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(f"📄 **File ID:**\n`{file_id}`", parse_mode='Markdown')
     except Exception as e:
-        logger.error(f"Error: {e}")
+        logger.error(f"Error in handle_document: {e}")
 
 @require_membership
 async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -225,7 +264,7 @@ async def handle_audio(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(f"🎵 **Audio ID:**\n`{file_id}`", parse_mode='Markdown')
     except Exception as e:
-        logger.error(f"Error: {e}")
+        logger.error(f"Error in handle_audio: {e}")
 
 @require_membership
 async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -238,7 +277,7 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(f"🎤 **Voice ID:**\n`{file_id}`", parse_mode='Markdown')
     except Exception as e:
-        logger.error(f"Error: {e}")
+        logger.error(f"Error in handle_voice: {e}")
 
 @require_membership
 async def handle_animation(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -251,7 +290,7 @@ async def handle_animation(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(f"🎪 **GIF ID:**\n`{file_id}`", parse_mode='Markdown')
     except Exception as e:
-        logger.error(f"Error: {e}")
+        logger.error(f"Error in handle_animation: {e}")
 
 @require_membership
 async def handle_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -264,7 +303,7 @@ async def handle_sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         await update.message.reply_text(f"😊 **Sticker ID:**\n`{file_id}`", parse_mode='Markdown')
     except Exception as e:
-        logger.error(f"Error: {e}")
+        logger.error(f"Error in handle_sticker: {e}")
 
 @require_membership
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
